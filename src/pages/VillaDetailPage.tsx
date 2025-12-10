@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ChevronRight, MapPin, Star, Users, Bed, Bath, Check, BadgeCheck } from "lucide-react";
+import { ChevronRight, MapPin, Star, Users, Bed, Bath, Check, BadgeCheck, Loader2 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ImageGallery from "@/components/ImageGallery";
@@ -9,26 +9,81 @@ import BookingCard from "@/components/BookingCard";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import ReviewsSection from "@/components/ReviewsSection";
 import VillaCard from "@/components/VillaCard";
-import { villas, testimonials } from "@/data/villas";
+import { useVillaStore } from "@/store/villaStore";
+import { useTestimonialStore } from "@/store/testimonialStore";
+import { useBookingStore } from "@/store/bookingStore";
+import { mapDbVillaToFrontend } from "@/utils/dbMapping";
 
 const VillaDetailPage = () => {
   const { id } = useParams();
   const [activeTab, setActiveTab] = useState("overview");
 
-  const villa = useMemo(() => villas.find((v) => v.id === id), [id]);
+  // Stores
+  const { villas: dbVillas, fetchVillas, isLoading: isLoadingVillas } = useVillaStore();
+  const { testimonials: dbTestimonials, fetchTestimonials } = useTestimonialStore();
+  const { globalBookedDates, fetchAllBookedDates } = useBookingStore();
+
+  useEffect(() => {
+    fetchVillas();
+    fetchTestimonials();
+    fetchAllBookedDates();
+  }, [fetchVillas, fetchTestimonials, fetchAllBookedDates]);
+
+  // Derived Data
+  const villa = useMemo(() => {
+    const foundVilla = dbVillas.find((v) => v.id === id);
+    if (!foundVilla) return null;
+    return mapDbVillaToFrontend(foundVilla, globalBookedDates[foundVilla.id] || []);
+  }, [id, dbVillas, globalBookedDates]);
+
   const villaReviews = useMemo(
-    () => testimonials.filter((t) => t.villaId === id),
-    [id]
+    () => dbTestimonials
+      .filter((t) => t.villa_id === id)
+      .map(t => ({
+        id: t.id,
+        name: t.guest_name,
+        country: t.guest_country || 'International',
+        avatar: t.guest_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(t.guest_name)}`,
+        rating: t.rating,
+        ratings: {
+          cleanliness: 5,
+          communication: 5,
+          checkIn: 5,
+          accuracy: 5,
+          location: 5,
+          value: 5
+        },
+        review: t.review || '',
+        date: t.review_date || t.created_at,
+        villaId: t.villa_id,
+        villaName: villa?.name || ''
+      })),
+    [id, dbTestimonials, villa]
   );
+
   const similarVillas = useMemo(
-    () => villas.filter((v) => v.id !== id).slice(0, 3),
-    [id]
+    () => dbVillas
+      .filter((v) => v.id !== id)
+      .slice(0, 3)
+      .map(v => mapDbVillaToFrontend(v, globalBookedDates[v.id] || [])),
+    [id, dbVillas, globalBookedDates]
   );
+
+  if (isLoadingVillas) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 size={40} className="animate-spin text-primary" />
+      </div>
+    );
+  }
 
   if (!villa) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p>Villa not found</p>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <h2 className="text-2xl font-bold mb-2">Villa not found</h2>
+          <Link to="/villas" className="text-primary hover:underline">Browse all villas</Link>
+        </div>
       </div>
     );
   }
@@ -117,11 +172,10 @@ const VillaDetailPage = () => {
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`pb-3 text-sm font-medium whitespace-nowrap transition-colors ${
-                        activeTab === tab.id
-                          ? "text-primary border-b-2 border-primary"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+                      className={`pb-3 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === tab.id
+                        ? "text-primary border-b-2 border-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
                     >
                       {tab.label}
                     </button>

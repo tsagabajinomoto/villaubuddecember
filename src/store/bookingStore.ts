@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase, DbBooking } from '@/lib/supabase';
+import { eachDayOfInterval, parseISO, format, addDays } from 'date-fns';
 
 export interface BookingData {
   villaId: string;
@@ -58,6 +59,9 @@ interface BookingState {
   fetchBookingsByEmail: (email: string) => Promise<CompletedBooking[]>;
   fetchBookingByReference: (reference: string) => Promise<CompletedBooking | null>;
   cancelBookingInSupabase: (bookingId: string) => Promise<{ success: boolean; error?: string }>;
+  fetchAllBookedDates: () => Promise<void>;
+  adminBookings: CompletedBooking[];
+  fetchAllBookings: () => Promise<void>;
 }
 
 const generateReferenceNumber = (): string => {
@@ -112,7 +116,8 @@ export const useBookingStore = create<BookingState>()(
       saveBookingToSupabase: async (booking) => {
         set({ isLoading: true, error: null });
         try {
-          const { data, error } = await supabase
+          // 1. Insert Booking
+          const { error: bookingError } = await supabase
             .from('bookings')
             .insert({
               id: booking.id,
@@ -128,13 +133,31 @@ export const useBookingStore = create<BookingState>()(
               guest_name: booking.guestDetails.fullName,
               guest_email: booking.guestDetails.email,
               guest_phone: booking.guestDetails.whatsapp || null,
-            })
-            .select()
-            .single();
+            });
 
-          if (error) {
-            set({ isLoading: false, error: error.message });
-            return { success: false, error: error.message };
+          if (bookingError) throw bookingError;
+
+          // 2. Generate Dates and Insert into villa_booked_dates
+          const checkInDate = parseISO(booking.checkIn);
+          const checkOutDate = parseISO(booking.checkOut);
+
+          const datesToBlock = eachDayOfInterval({
+            start: checkInDate,
+            end: addDays(checkOutDate, -1) // Block until the day before checkout
+          }).map(date => ({
+            villa_id: booking.villaId,
+            booked_date: format(date, 'yyyy-MM-dd'),
+            booking_id: booking.id
+          }));
+
+          const { error: datesError } = await supabase
+            .from('villa_booked_dates')
+            .insert(datesToBlock);
+
+          if (datesError) {
+            // Optional: Rollback booking if dates fail (not doing strict rollback here but good for prod)
+            console.error('Failed to block dates:', datesError);
+            throw datesError;
           }
 
           set({ isLoading: false });
@@ -256,6 +279,72 @@ export const useBookingStore = create<BookingState>()(
           const errorMessage = err instanceof Error ? err.message : 'Unknown error';
           set({ isLoading: false, error: errorMessage });
           return { success: false, error: errorMessage };
+        }
+      },
+
+      fetchAllBookedDates: async () => {
+        try {
+          const { data, error } = await supabase
+            .from('villa_booked_dates')
+            .select('villa_id, booked_date');
+
+          if (error) throw error;
+
+          if (data) {
+            const datesMap: Record<string, string[]> = {};
+            data.forEach(item => {
+              if (!datesMap[item.villa_id]) {
+                datesMap[item.villa_id] = [];
+              }
+              datesMap[item.villa_id].push(item.booked_date);
+            });
+
+            set({ globalBookedDates: datesMap });
+          }
+        } catch (error) {
+          console.error('Error fetching booked dates:', error);
+        }
+      },
+
+      // Admin: Fetch all bookings
+      adminBookings: [],
+      fetchAllBookings: async () => {
+        set({ isLoading: true, error: null });
+        try {
+          const { data, error } = await supabase
+            .from('bookings')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+          if (error) {
+            set({ isLoading: false, error: error.message });
+            return;
+          }
+
+          const bookings: CompletedBooking[] = (data || []).map((b: DbBooking) => ({
+            id: b.id,
+            referenceNumber: b.reference_number,
+            villaId: b.villa_id,
+            villaName: '', // Populated via join ideally, or local lookup
+            villaImage: '',
+            checkIn: b.check_in,
+            checkOut: b.check_out,
+            guests: b.guests,
+            total: b.total_price,
+            status: b.status,
+            guestDetails: {
+              fullName: b.guest_name,
+              email: b.guest_email,
+              whatsapp: b.guest_phone || '',
+              specialRequests: b.special_requests || '',
+            },
+            paymentMethod: b.payment_method || '',
+            createdAt: b.created_at,
+          }));
+
+          set({ adminBookings: bookings, isLoading: false });
+        } catch (err) {
+          set({ isLoading: false, error: 'Failed to fetch all bookings' });
         }
       },
     }),

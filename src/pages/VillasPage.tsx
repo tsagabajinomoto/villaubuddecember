@@ -1,21 +1,36 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ChevronRight, SlidersHorizontal, X, ArrowUpDown } from "lucide-react";
+import { ChevronRight, SlidersHorizontal, ArrowUpDown, Loader2 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import VillaCard from "@/components/VillaCard";
 import FilterSidebar from "@/components/FilterSidebar";
-import { villas } from "@/data/villas";
-import { useFilterStore } from "@/store/bookingStore";
+import { useFilterStore, useBookingStore } from "@/store/bookingStore";
+import { useVillaStore } from "@/store/villaStore";
 import { filterVillas, sortVillas } from "@/utils/booking";
+import { mapDbVillaToFrontend } from "@/utils/dbMapping";
 
 const VillasPage = () => {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const filters = useFilterStore();
+  const { villas: dbVillas, fetchVillas, isLoading: isLoadingVillas } = useVillaStore();
+  const { globalBookedDates, fetchAllBookedDates } = useBookingStore();
+
+  useEffect(() => {
+    fetchVillas();
+    fetchAllBookedDates();
+  }, [fetchVillas, fetchAllBookedDates]);
+
+  // Convert DB villas to frontend format with booked dates merged
+  const allVillas = useMemo(() => {
+    return dbVillas.map(villa =>
+      mapDbVillaToFrontend(villa, globalBookedDates[villa.id] || [])
+    );
+  }, [dbVillas, globalBookedDates]);
 
   const filteredVillas = useMemo(() => {
-    const filtered = filterVillas(villas, {
+    const filtered = filterVillas(allVillas, {
       checkIn: filters.checkIn,
       checkOut: filters.checkOut,
       guests: filters.guests,
@@ -24,7 +39,7 @@ const VillasPage = () => {
       location: filters.location,
     });
     return sortVillas(filtered, filters.sortBy);
-  }, [filters]);
+  }, [filters, allVillas]);
 
   const sortOptions = [
     { value: "rating", label: "Top Rated" },
@@ -108,8 +123,13 @@ const VillasPage = () => {
                 </div>
               </div>
 
-              {/* Grid */}
-              {filteredVillas.length > 0 ? (
+              {/* Grid or Loader */}
+              {isLoadingVillas ? (
+                <div className="flex flex-col items-center justify-center py-20 text-[#6b7c67]">
+                  <Loader2 size={40} className="animate-spin mb-4" />
+                  <p>Loading villas...</p>
+                </div>
+              ) : filteredVillas.length > 0 ? (
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-6">
                   {filteredVillas.map((villa, index) => (
                     <VillaCard
@@ -123,7 +143,9 @@ const VillasPage = () => {
                 </div>
               ) : (
                 <div className="text-center py-16">
-                  <p className="text-muted-foreground mb-4">No villas match your criteria.</p>
+                  <p className="text-muted-foreground mb-4">
+                    {dbVillas.length === 0 ? "No villas available in database." : "No villas match your criteria."}
+                  </p>
                   <button onClick={filters.resetFilters} className="btn-primary">
                     Reset Filters
                   </button>

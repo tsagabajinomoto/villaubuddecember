@@ -31,6 +31,9 @@ import AdminBlog from "./admin/pages/AdminBlog";
 import AdminBlogEditor from "./admin/pages/AdminBlogEditor";
 import AdminUsers from "./admin/pages/AdminUsers";
 import AdminSettings from "./admin/pages/AdminSettings";
+import AdminTestimonials from "./admin/pages/AdminTestimonials";
+import AdminGallery from "./admin/pages/AdminGallery";
+import AdminSeeder from "./admin/pages/AdminSeeder";
 
 const queryClient = new QueryClient();
 
@@ -69,7 +72,10 @@ const App = () => (
             <Route path="blog/new" element={<AdminBlogEditor />} />
             <Route path="blog/:id/edit" element={<AdminBlogEditor />} />
             <Route path="users" element={<AdminUsers />} />
+            <Route path="testimonials" element={<AdminTestimonials />} />
+            <Route path="gallery" element={<AdminGallery />} />
             <Route path="settings" element={<AdminSettings />} />
+            <Route path="seed" element={<AdminSeeder />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

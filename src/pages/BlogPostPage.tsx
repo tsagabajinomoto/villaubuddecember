@@ -2,92 +2,68 @@ import { useParams, Link } from 'react-router-dom';
 import {
     Calendar,
     Clock,
-    User,
     ChevronRight,
     Facebook,
     Twitter,
     Link as LinkIcon,
-    ArrowLeft,
     MessageCircle,
+    Loader2
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { toast } from '@/hooks/use-toast';
+import { useBlogStore } from '@/store/blogStore';
+import { useEffect, useMemo } from 'react';
+import { BlogPost as DbBlogPost } from '@/lib/database.types';
 
-// Mock post content
-const mockPostContent = `
-## Introduction
-
-Ubud is the cultural heart of Bali, offering visitors a unique blend of ancient traditions, stunning natural beauty, and world-class hospitality. Whether you're here for a spiritual retreat, adventure, or simply to unwind, Ubud has something for everyone.
-
-## 1. Visit the Sacred Monkey Forest
-
-The Sacred Monkey Forest Sanctuary is home to over 700 Balinese long-tailed macaques and is one of Ubud's most popular attractions. Walk through ancient temples and towering banyan trees while these playful monkeys roam freely around you.
-
-> **Pro tip:** Keep your belongings secure and don't bring food into the sanctuary—the monkeys are clever!
-
-## 2. Explore the Tegallalang Rice Terraces
-
-No trip to Ubud is complete without visiting the iconic Tegallalang Rice Terraces. These centuries-old rice paddies showcase the traditional Balinese cooperative irrigation system known as "subak."
-
-## 3. Experience a Traditional Balinese Dance
-
-Watch the mesmerizing Legong or Kecak fire dance at the Ubud Royal Palace. These performances tell ancient Hindu stories through intricate movements and vibrant costumes.
-
-## 4. Take a Cooking Class
-
-Learn to prepare authentic Balinese dishes like nasi goreng, satay, and lawar. Many cooking classes include a morning market visit where you'll learn about local ingredients.
-
-## 5. Find Peace at a Yoga Retreat
-
-Ubud is world-renowned for its yoga and wellness offerings. Join a drop-in class or book a multi-day retreat at one of the many studios and wellness centers.
-
-## Final Thoughts
-
-Ubud truly offers something for every traveler. From ancient temples to modern cafes, jungle adventures to spa treatments, this magical town continues to captivate visitors from around the world. We hope this guide helps you plan your perfect Ubud adventure!
-`;
-
-// Related posts
-const relatedPosts = [
-    {
-        slug: 'balinese-culture-traditions',
-        title: 'Balinese Culture: Traditions You Should Know',
-        image: 'https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=400&h=300&fit=crop',
-        category: 'Culture',
-    },
-    {
-        slug: 'hidden-waterfalls-bali',
-        title: 'Hidden Waterfalls Near Ubud You Must Visit',
-        image: 'https://images.unsplash.com/photo-1544550581-5f7ceaf7f992?w=400&h=300&fit=crop',
-        category: 'Ubud Guide',
-    },
-    {
-        slug: 'best-restaurants-ubud',
-        title: 'Best Restaurants in Ubud for Every Budget',
-        image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=400&h=300&fit=crop',
-        category: 'Travel Tips',
-    },
-];
+// Same mapping helper (can be moved to utils if shared heavily)
+const mapDbPostToFrontend = (post: DbBlogPost) => {
+    return {
+        slug: post.slug,
+        title: post.title,
+        excerpt: post.excerpt,
+        featuredImage: post.featured_image || 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800&h=500&fit=crop',
+        author: post.author_name || 'Admin',
+        authorAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop',
+        authorBio: 'The StayinUBUD team shares insider tips and local knowledge to help you experience the best of Ubud.',
+        category: post.category?.name || 'Uncategorized',
+        publishedDate: post.published_at || post.created_at,
+        readTime: Math.ceil((post.content?.split(/\s+/).length || 0) / 200) || 1,
+        content: post.content || ''
+    };
+};
 
 const BlogPostPage = () => {
     const { slug } = useParams();
+    const { posts: dbPosts, fetchPosts, isLoading } = useBlogStore();
 
-    // Mock post data (in real app, fetch by slug)
-    const post = {
-        title: 'Top 10 Things to Do in Ubud: A Complete Guide',
-        featuredImage: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=1920&h=1080&fit=crop',
-        author: 'Admin StayinUBUD',
-        authorAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop',
-        authorBio: 'The StayinUBUD team shares insider tips and local knowledge to help you experience the best of Ubud.',
-        category: 'Ubud Guide',
-        publishedDate: '2024-12-01',
-        readTime: 8,
-        content: mockPostContent,
-    };
+    useEffect(() => {
+        fetchPosts();
+    }, [fetchPosts]);
+
+    const post = useMemo(() => {
+        const found = dbPosts.find(p => p.slug === slug);
+        if (!found) return null;
+        return mapDbPostToFrontend(found);
+    }, [slug, dbPosts]);
+
+    const relatedPosts = useMemo(() => {
+        if (!post) return [];
+        return dbPosts
+            .filter(p => p.slug !== slug && p.status === 'published')
+            .slice(0, 3)
+            .map(p => ({
+                slug: p.slug,
+                title: p.title,
+                image: p.featured_image || 'https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=400&h=300&fit=crop',
+                category: p.category?.name || 'Uncategorized'
+            }));
+    }, [slug, dbPosts, post]);
 
     const handleShare = (platform: string) => {
         const url = window.location.href;
         let shareUrl = '';
+        if (!post) return;
 
         switch (platform) {
             case 'facebook':
@@ -109,6 +85,25 @@ const BlogPostPage = () => {
             window.open(shareUrl, '_blank', 'width=600,height=400');
         }
     };
+
+    if (isLoading) {
+        return (
+            <div className="min-h-screen bg-[#F1F3E0] flex items-center justify-center">
+                <Loader2 size={40} className="animate-spin text-[#6b7c67]" />
+            </div>
+        );
+    }
+
+    if (!post) {
+        return (
+            <div className="min-h-screen bg-[#F1F3E0] flex items-center justify-center">
+                <div className="text-center">
+                    <h2 className="text-2xl font-bold text-[#2d3a29] mb-4">Article not found</h2>
+                    <Link to="/blog" className="text-[#778873] hover:underline">Back to Blog</Link>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-[#F1F3E0]">
@@ -179,7 +174,11 @@ const BlogPostPage = () => {
                             if (paragraph.startsWith('> ')) {
                                 return <blockquote key={index} className="my-6">{paragraph.replace('> ', '')}</blockquote>;
                             }
-                            return <p key={index} className="mb-4">{paragraph}</p>;
+                            // Only render non-empty paragraphs
+                            if (paragraph.trim()) {
+                                return <p key={index} className="mb-4">{paragraph}</p>;
+                            }
+                            return null;
                         })}
                     </div>
 
@@ -227,34 +226,36 @@ const BlogPostPage = () => {
                 </div>
 
                 {/* Related Posts */}
-                <section className="py-12">
-                    <h3 className="text-2xl font-serif font-bold text-[#2d3a29] mb-8">Related Articles</h3>
-                    <div className="grid md:grid-cols-3 gap-6">
-                        {relatedPosts.map((post) => (
-                            <Link
-                                key={post.slug}
-                                to={`/blog/${post.slug}`}
-                                className="bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-xl transition-shadow group"
-                            >
-                                <div className="relative overflow-hidden">
-                                    <img
-                                        src={post.image}
-                                        alt={post.title}
-                                        className="w-full h-40 object-cover transition-transform duration-500 group-hover:scale-105"
-                                    />
-                                    <span className="absolute top-3 left-3 px-2 py-1 bg-white/90 text-xs font-medium text-[#778873] rounded-full">
-                                        {post.category}
-                                    </span>
-                                </div>
-                                <div className="p-4">
-                                    <h4 className="font-semibold text-[#2d3a29] line-clamp-2 group-hover:text-[#778873] transition-colors">
-                                        {post.title}
-                                    </h4>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                </section>
+                {relatedPosts.length > 0 && (
+                    <section className="py-12">
+                        <h3 className="text-2xl font-serif font-bold text-[#2d3a29] mb-8">Related Articles</h3>
+                        <div className="grid md:grid-cols-3 gap-6">
+                            {relatedPosts.map((related) => (
+                                <Link
+                                    key={related.slug}
+                                    to={`/blog/${related.slug}`}
+                                    className="bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-xl transition-shadow group"
+                                >
+                                    <div className="relative overflow-hidden">
+                                        <img
+                                            src={related.image}
+                                            alt={related.title}
+                                            className="w-full h-40 object-cover transition-transform duration-500 group-hover:scale-105"
+                                        />
+                                        <span className="absolute top-3 left-3 px-2 py-1 bg-white/90 text-xs font-medium text-[#778873] rounded-full">
+                                            {related.category}
+                                        </span>
+                                    </div>
+                                    <div className="p-4">
+                                        <h4 className="font-semibold text-[#2d3a29] line-clamp-2 group-hover:text-[#778873] transition-colors">
+                                            {related.title}
+                                        </h4>
+                                    </div>
+                                </Link>
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 {/* Newsletter CTA */}
                 <section className="bg-[#778873] rounded-2xl p-8 text-center mb-12">

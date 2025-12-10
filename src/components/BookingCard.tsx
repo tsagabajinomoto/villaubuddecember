@@ -2,10 +2,10 @@ import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { 
-  Users, 
-  MessageCircle, 
-  Shield, 
+import {
+  Users,
+  MessageCircle,
+  Shield,
   Star,
   AlertCircle,
   X,
@@ -32,7 +32,7 @@ const BookingCard = ({ villa }: BookingCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const nights = useMemo(() => calculateNights(checkIn, checkOut), [checkIn, checkOut]);
-  
+
   const total = useMemo(
     () => calculateTotal(villa.pricePerNight, nights, villa.cleaningFee, villa.serviceFee),
     [nights, villa.pricePerNight, villa.cleaningFee, villa.serviceFee]
@@ -84,8 +84,8 @@ const BookingCard = ({ villa }: BookingCardProps) => {
       description: "Complete your booking details to confirm.",
     });
 
-    // Navigate to checkout (for now, just show success)
-    navigate(`/villas/${villa.id}?booking=true`);
+    // Navigate to checkout
+    navigate('/checkout');
   };
 
   // Desktop version
@@ -185,11 +185,10 @@ const BookingCard = ({ villa }: BookingCardProps) => {
         <button
           onClick={handleReserve}
           disabled={!canBook}
-          className={`w-full py-4 rounded-xl font-semibold text-lg transition-all ${
-            canBook
+          className={`w-full py-4 rounded-xl font-semibold text-lg transition-all ${canBook
               ? "btn-primary"
               : "bg-muted text-muted-foreground cursor-not-allowed"
-          }`}
+            }`}
         >
           {villa.isAvailable ? "Reserve" : "Not Available"}
         </button>
@@ -431,11 +430,10 @@ const BookingCard = ({ villa }: BookingCardProps) => {
                 <button
                   onClick={handleReserve}
                   disabled={!canBook}
-                  className={`w-full py-4 rounded-xl font-semibold text-lg transition-all ${
-                    canBook
+                  className={`w-full py-4 rounded-xl font-semibold text-lg transition-all ${canBook
                       ? "btn-primary"
                       : "bg-muted text-muted-foreground cursor-not-allowed"
-                  }`}
+                    }`}
                 >
                   {villa.isAvailable ? "Reserve" : "Not Available"}
                 </button>

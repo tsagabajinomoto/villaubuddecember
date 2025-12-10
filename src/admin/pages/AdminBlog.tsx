@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Plus,
@@ -6,74 +6,16 @@ import {
     Edit2,
     Eye,
     Trash2,
-    Calendar,
     User,
-    Tag,
-    MoreVertical,
     ChevronLeft,
     ChevronRight,
-    Filter,
+    Loader2,
 } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { toast } from '@/hooks/use-toast';
-
-// Mock blog posts data
-const mockPosts = [
-    {
-        id: '1',
-        title: 'Top 10 Things to Do in Ubud: A Complete Guide',
-        slug: 'top-10-things-to-do-ubud',
-        excerpt: 'Discover the best attractions and activities Ubud has to offer...',
-        featuredImage: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=400&h=250&fit=crop',
-        author: 'Admin StayinUBUD',
-        category: 'Ubud Guide',
-        tags: ['Travel', 'Ubud', 'Guide'],
-        status: 'published' as const,
-        publishedDate: '2024-12-01',
-        views: 1234,
-    },
-    {
-        id: '2',
-        title: 'Balinese Culture: Traditions You Should Know',
-        slug: 'balinese-culture-traditions',
-        excerpt: 'Learn about the rich cultural heritage of Bali...',
-        featuredImage: 'https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=400&h=250&fit=crop',
-        author: 'Admin StayinUBUD',
-        category: 'Balinese Culture',
-        tags: ['Culture', 'Bali', 'Traditions'],
-        status: 'published' as const,
-        publishedDate: '2024-11-15',
-        views: 876,
-    },
-    {
-        id: '3',
-        title: 'Our New Jungle Hideaway Villa is Now Open!',
-        slug: 'jungle-hideaway-villa-open',
-        excerpt: 'Introducing our newest addition to the StayinUBUD family...',
-        featuredImage: 'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=400&h=250&fit=crop',
-        author: 'Admin StayinUBUD',
-        category: 'Villa Features',
-        tags: ['Villa', 'New', 'Announcement'],
-        status: 'draft' as const,
-        publishedDate: '',
-        views: 0,
-    },
-    {
-        id: '4',
-        title: 'Best Time to Visit Bali: Seasonal Guide',
-        slug: 'best-time-visit-bali',
-        excerpt: 'Planning your trip? Here\'s when to visit for the best experience...',
-        featuredImage: 'https://images.unsplash.com/photo-1573790387438-4da905039392?w=400&h=250&fit=crop',
-        author: 'Admin StayinUBUD',
-        category: 'Travel Tips',
-        tags: ['Travel', 'Tips', 'Weather'],
-        status: 'scheduled' as const,
-        publishedDate: '2025-01-01',
-        views: 0,
-    },
-];
-
-type BlogPost = typeof mockPosts[0];
+import { useBlogStore } from '@/store/blogStore';
+import type { BlogPost } from '@/lib/database.types';
+import ImageUpload from '@/components/ui/ImageUpload';
 
 // Status config
 const statusConfig = {
@@ -89,14 +31,23 @@ const categoryColors: Record<string, string> = {
     'Villa Features': 'bg-green-100 text-green-700',
     'Balinese Culture': 'bg-orange-100 text-orange-700',
     'Guest Stories': 'bg-pink-100 text-pink-700',
+    'travel-tips': 'bg-purple-100 text-purple-700',
+    'culture': 'bg-orange-100 text-orange-700',
+    'food-dining': 'bg-yellow-100 text-yellow-700',
+    'activities': 'bg-blue-100 text-blue-700',
+    'wellness': 'bg-green-100 text-green-700',
 };
 
 const AdminBlog = () => {
-    const [posts, setPosts] = useState(mockPosts);
+    const { posts, isLoading, fetchPosts, deletePost } = useBlogStore();
     const [filter, setFilter] = useState<'all' | 'published' | 'draft' | 'scheduled'>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const perPage = 10;
+
+    useEffect(() => {
+        fetchPosts();
+    }, [fetchPosts]);
 
     const filteredPosts = posts.filter((post) => {
         const matchesSearch = post.title.toLowerCase().includes(searchQuery.toLowerCase());
@@ -106,12 +57,24 @@ const AdminBlog = () => {
     const totalPages = Math.ceil(filteredPosts.length / perPage);
     const paginatedPosts = filteredPosts.slice((currentPage - 1) * perPage, currentPage * perPage);
 
-    const handleDelete = (post: BlogPost) => {
+    const handleDelete = async (post: BlogPost) => {
         if (window.confirm(`Delete "${post.title}"?`)) {
-            setPosts(posts.filter((p) => p.id !== post.id));
-            toast({ title: 'Post deleted' });
+            const success = await deletePost(post.id);
+            if (success) {
+                toast({ title: 'Post deleted' });
+            } else {
+                toast({ title: 'Error', description: 'Failed to delete post', variant: 'destructive' });
+            }
         }
     };
+
+    if (isLoading && posts.length === 0) {
+        return (
+            <div className="flex items-center justify-center h-64">
+                <Loader2 size={32} className="animate-spin text-[#778873]" />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -119,7 +82,7 @@ const AdminBlog = () => {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-[#2d3a29]">Blog Posts Management</h1>
-                    <p className="text-sm text-[#6b7c67]">Create and manage blog content</p>
+                    <p className="text-sm text-[#6b7c67]">Create and manage blog content ({posts.length} posts)</p>
                 </div>
                 <Link to="/admin/blog/new" className="admin-btn admin-btn-primary">
                     <Plus size={18} />
@@ -134,7 +97,7 @@ const AdminBlog = () => {
                     <p className="text-xs text-[#6b7c67]">Published Posts</p>
                 </div>
                 <div className="admin-card p-4">
-                    <p className="text-2xl font-bold text-[#778873]">{posts.reduce((sum, p) => sum + p.views, 0).toLocaleString()}</p>
+                    <p className="text-2xl font-bold text-[#778873]">{posts.reduce((sum, p) => sum + (p.views || 0), 0).toLocaleString()}</p>
                     <p className="text-xs text-[#6b7c67]">Total Views</p>
                 </div>
                 <div className="admin-card p-4">
@@ -163,8 +126,8 @@ const AdminBlog = () => {
                                 setCurrentPage(1);
                             }}
                             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === tab.key
-                                    ? 'bg-[#778873] text-white'
-                                    : 'bg-[#F1F3E0] text-[#2d3a29] hover:bg-[#D2DCB6]'
+                                ? 'bg-[#778873] text-white'
+                                : 'bg-[#F1F3E0] text-[#2d3a29] hover:bg-[#D2DCB6]'
                                 }`}
                         >
                             {tab.label}
@@ -202,12 +165,13 @@ const AdminBlog = () => {
                         <tbody>
                             {paginatedPosts.map((post) => {
                                 const status = statusConfig[post.status];
+                                const categoryName = post.category?.name || 'Uncategorized';
 
                                 return (
                                     <tr key={post.id}>
                                         <td>
                                             <img
-                                                src={post.featuredImage}
+                                                src={post.featured_image || 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=100&h=60&fit=crop'}
                                                 alt=""
                                                 className="w-12 h-8 object-cover rounded"
                                             />
@@ -221,23 +185,23 @@ const AdminBlog = () => {
                                         <td className="text-sm text-[#6b7c67]">
                                             <div className="flex items-center gap-2">
                                                 <User size={14} />
-                                                {post.author}
+                                                {post.author_name || 'Admin'}
                                             </div>
                                         </td>
                                         <td>
-                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${categoryColors[post.category] || 'bg-gray-100 text-gray-700'}`}>
-                                                {post.category}
+                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${categoryColors[post.category?.slug || ''] || 'bg-gray-100 text-gray-700'}`}>
+                                                {categoryName}
                                             </span>
                                         </td>
                                         <td className="text-sm text-[#6b7c67]">
-                                            {post.publishedDate ? format(parseISO(post.publishedDate), 'MMM d, yyyy') : '-'}
+                                            {post.published_at ? format(new Date(post.published_at), 'MMM d, yyyy') : format(new Date(post.created_at), 'MMM d, yyyy')}
                                         </td>
                                         <td>
                                             <span className={`px-3 py-1 rounded-full text-xs font-medium ${status.className}`}>
                                                 {status.label}
                                             </span>
                                         </td>
-                                        <td className="font-medium">{post.views.toLocaleString()}</td>
+                                        <td className="font-medium">{(post.views || 0).toLocaleString()}</td>
                                         <td>
                                             <div className="flex gap-1">
                                                 <Link
@@ -246,9 +210,14 @@ const AdminBlog = () => {
                                                 >
                                                     <Edit2 size={16} />
                                                 </Link>
-                                                <button className="p-2 hover:bg-[#F1F3E0] rounded-lg text-[#778873]">
+                                                <a
+                                                    href={`/blog/${post.slug}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="p-2 hover:bg-[#F1F3E0] rounded-lg text-[#778873]"
+                                                >
                                                     <Eye size={16} />
-                                                </button>
+                                                </a>
                                                 <button
                                                     onClick={() => handleDelete(post)}
                                                     className="p-2 hover:bg-red-50 rounded-lg text-red-500"
@@ -290,9 +259,13 @@ const AdminBlog = () => {
                 )}
             </div>
 
-            {filteredPosts.length === 0 && (
+            {filteredPosts.length === 0 && !isLoading && (
                 <div className="text-center py-12">
-                    <p className="text-[#6b7c67]">No posts found. Create your first blog post!</p>
+                    <p className="text-[#6b7c67]">
+                        {posts.length === 0
+                            ? 'No posts found. Create your first blog post!'
+                            : 'No posts match your filter.'}
+                    </p>
                 </div>
             )}
         </div>

@@ -6,41 +6,23 @@ import {
     Eye,
     Upload,
     X,
-    Bold,
-    Italic,
-    Underline,
-    List,
-    ListOrdered,
-    Link as LinkIcon,
-    Image,
-    Quote,
-    Code,
-    AlignLeft,
-    AlignCenter,
-    AlignRight,
-    Heading1,
-    Heading2,
-    Heading3,
-    Calendar,
     Globe,
     Lock,
-    Trash2,
+    Loader2,
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
-
-// Categories
-const categories = [
-    'Travel Tips',
-    'Ubud Guide',
-    'Villa Features',
-    'Balinese Culture',
-    'Guest Stories',
-];
+import { useBlogStore } from '@/store/blogStore';
+import { useAuthStore } from '@/store/authStore';
+import RichTextEditor from '@/components/ui/RichTextEditor';
+import type { BlogPost } from '@/lib/database.types';
 
 const AdminBlogEditor = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const isEditing = Boolean(id);
+
+    const { posts, categories, fetchPosts, fetchCategories, createPost, updatePost, getPostById } = useBlogStore();
+    const { user } = useAuthStore();
 
     // Form state
     const [title, setTitle] = useState('');
@@ -48,17 +30,43 @@ const AdminBlogEditor = () => {
     const [content, setContent] = useState('');
     const [excerpt, setExcerpt] = useState('');
     const [featuredImage, setFeaturedImage] = useState('');
-    const [featuredImageAlt, setFeaturedImageAlt] = useState('');
-    const [category, setCategory] = useState('');
+    const [categoryId, setCategoryId] = useState('');
     const [tags, setTags] = useState<string[]>([]);
     const [tagInput, setTagInput] = useState('');
     const [status, setStatus] = useState<'draft' | 'published' | 'scheduled'>('draft');
     const [publishDate, setPublishDate] = useState('');
-    const [metaTitle, setMetaTitle] = useState('');
-    const [metaDescription, setMetaDescription] = useState('');
-    const [visibility, setVisibility] = useState<'public' | 'password' | 'private'>('public');
     const [isSaving, setIsSaving] = useState(false);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Load post data if editing
+    useEffect(() => {
+        const loadData = async () => {
+            await fetchCategories();
+            if (posts.length === 0) {
+                await fetchPosts();
+            }
+
+            if (isEditing && id) {
+                const post = getPostById(id);
+                if (post) {
+                    setTitle(post.title);
+                    setSlug(post.slug);
+                    setContent(post.content || '');
+                    setExcerpt(post.excerpt || '');
+                    setFeaturedImage(post.featured_image || '');
+                    setCategoryId(post.category_id || '');
+                    setTags(post.tags || []);
+                    setStatus(post.status);
+                    if (post.published_at) {
+                        setPublishDate(post.published_at.slice(0, 16));
+                    }
+                }
+            }
+            setIsLoading(false);
+        };
+        loadData();
+    }, [id, isEditing, posts.length]);
 
     // Auto-generate slug from title
     useEffect(() => {
@@ -71,9 +79,6 @@ const AdminBlogEditor = () => {
             );
         }
     }, [title, isEditing]);
-
-    // Word count
-    const wordCount = content.split(/\s+/).filter(Boolean).length;
 
     // Handle tag input
     const handleTagKeyDown = (e: React.KeyboardEvent) => {
@@ -97,51 +102,63 @@ const AdminBlogEditor = () => {
             return;
         }
 
+        if (!slug.trim()) {
+            toast({ title: 'Slug required', variant: 'destructive' });
+            return;
+        }
+
         setIsSaving(true);
-        await new Promise((resolve) => setTimeout(resolve, 1000));
 
-        if (newStatus) {
-            setStatus(newStatus);
+        const postData: Partial<BlogPost> = {
+            title,
+            slug,
+            content,
+            excerpt,
+            featured_image: featuredImage || null,
+            category_id: categoryId || null,
+            tags,
+            status: newStatus || status,
+            author_id: user?.id,
+            author_name: user?.name,
+            published_at: newStatus === 'published' ? new Date().toISOString() : (status === 'scheduled' ? publishDate : null),
+        };
+
+        try {
+            if (isEditing && id) {
+                await updatePost(id, postData);
+                toast({ title: 'Post updated', description: 'Your changes have been saved.' });
+            } else {
+                await createPost(postData as any);
+                toast({ title: newStatus === 'published' ? 'Post published!' : 'Draft saved' });
+            }
+
+            setLastSaved(new Date());
+
+            if (newStatus === 'published') {
+                navigate('/admin/blog');
+            }
+        } catch (err) {
+            toast({ title: 'Error', description: 'Failed to save post.', variant: 'destructive' });
         }
 
-        setLastSaved(new Date());
         setIsSaving(false);
-
-        toast({
-            title: newStatus === 'published' ? 'Post published!' : 'Draft saved',
-            description: newStatus === 'published'
-                ? 'Your post is now live.'
-                : 'Your changes have been saved.',
-        });
-
-        if (newStatus === 'published') {
-            navigate('/admin/blog');
-        }
     };
 
     const handlePreview = () => {
-        toast({ title: 'Preview', description: 'Opening preview in new tab...' });
+        if (slug) {
+            window.open(`/blog/${slug}`, '_blank');
+        } else {
+            toast({ title: 'Preview', description: 'Please add a slug first.' });
+        }
     };
 
-    // Toolbar button component
-    const ToolbarButton = ({
-        icon: Icon,
-        label,
-        onClick,
-    }: {
-        icon: React.ElementType;
-        label: string;
-        onClick?: () => void;
-    }) => (
-        <button
-            type="button"
-            onClick={onClick}
-            title={label}
-            className="p-2 hover:bg-[#F1F3E0] rounded transition-colors text-[#6b7c67] hover:text-[#2d3a29]"
-        >
-            <Icon size={18} />
-        </button>
-    );
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center h-64">
+                <Loader2 size={32} className="animate-spin text-[#778873]" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen -m-6 bg-[#F1F3E0]">
@@ -215,44 +232,13 @@ const AdminBlogEditor = () => {
                         />
                     </div>
 
-                    {/* Editor Toolbar */}
-                    <div className="bg-white rounded-xl border border-[#d4dbc8] overflow-hidden">
-                        <div className="flex flex-wrap items-center gap-1 p-2 border-b border-[#d4dbc8]">
-                            <ToolbarButton icon={Bold} label="Bold" />
-                            <ToolbarButton icon={Italic} label="Italic" />
-                            <ToolbarButton icon={Underline} label="Underline" />
-                            <div className="w-px h-6 bg-[#d4dbc8] mx-1" />
-                            <ToolbarButton icon={Heading1} label="Heading 1" />
-                            <ToolbarButton icon={Heading2} label="Heading 2" />
-                            <ToolbarButton icon={Heading3} label="Heading 3" />
-                            <div className="w-px h-6 bg-[#d4dbc8] mx-1" />
-                            <ToolbarButton icon={List} label="Bullet List" />
-                            <ToolbarButton icon={ListOrdered} label="Numbered List" />
-                            <div className="w-px h-6 bg-[#d4dbc8] mx-1" />
-                            <ToolbarButton icon={LinkIcon} label="Insert Link" />
-                            <ToolbarButton icon={Image} label="Insert Image" />
-                            <ToolbarButton icon={Quote} label="Blockquote" />
-                            <ToolbarButton icon={Code} label="Code Block" />
-                            <div className="w-px h-6 bg-[#d4dbc8] mx-1" />
-                            <ToolbarButton icon={AlignLeft} label="Align Left" />
-                            <ToolbarButton icon={AlignCenter} label="Align Center" />
-                            <ToolbarButton icon={AlignRight} label="Align Right" />
-                        </div>
-
-                        {/* Content Area */}
-                        <textarea
-                            value={content}
-                            onChange={(e) => setContent(e.target.value)}
-                            placeholder="Write your post content here..."
-                            className="w-full min-h-[500px] p-4 resize-none border-0 focus:outline-none focus:ring-0"
-                            style={{ fontFamily: 'Georgia, serif', lineHeight: 1.8 }}
-                        />
-
-                        {/* Word count */}
-                        <div className="px-4 py-2 border-t border-[#d4dbc8] text-sm text-[#6b7c67]">
-                            {wordCount} words
-                        </div>
-                    </div>
+                    {/* Rich Text Editor */}
+                    <RichTextEditor
+                        content={content}
+                        onChange={setContent}
+                        placeholder="Write your post content here..."
+                        className="min-h-[500px]"
+                    />
                 </div>
 
                 {/* Right: Sidebar */}
@@ -284,72 +270,16 @@ const AdminBlogEditor = () => {
                                     />
                                 </div>
                             )}
-                            <div>
-                                <label className="block text-sm font-medium text-[#2d3a29] mb-2">Visibility</label>
-                                <div className="space-y-2">
-                                    {[
-                                        { value: 'public', label: 'Public', icon: Globe },
-                                        { value: 'password', label: 'Password Protected', icon: Lock },
-                                        { value: 'private', label: 'Private', icon: Lock },
-                                    ].map((option) => (
-                                        <label
-                                            key={option.value}
-                                            className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors ${visibility === option.value ? 'bg-[#A1BC98]/20' : 'hover:bg-[#F1F3E0]'
-                                                }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="visibility"
-                                                value={option.value}
-                                                checked={visibility === option.value}
-                                                onChange={(e) => setVisibility(e.target.value as any)}
-                                                className="hidden"
-                                            />
-                                            <option.icon size={16} className="text-[#778873]" />
-                                            <span className="text-sm">{option.label}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
                         </div>
                     </div>
 
                     {/* Featured Image */}
                     <div className="admin-card p-4">
                         <h3 className="font-semibold text-[#2d3a29] mb-4">Featured Image</h3>
-                        {featuredImage ? (
-                            <div className="relative">
-                                <img
-                                    src={featuredImage}
-                                    alt={featuredImageAlt || 'Featured'}
-                                    className="w-full h-40 object-cover rounded-lg"
-                                />
-                                <button
-                                    onClick={() => setFeaturedImage('')}
-                                    className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full"
-                                >
-                                    <X size={14} />
-                                </button>
-                                <input
-                                    type="text"
-                                    value={featuredImageAlt}
-                                    onChange={(e) => setFeaturedImageAlt(e.target.value)}
-                                    placeholder="Alt text..."
-                                    className="admin-input mt-2 text-sm"
-                                />
-                            </div>
-                        ) : (
-                            <div className="border-2 border-dashed border-[#d4dbc8] rounded-lg p-6 text-center">
-                                <Upload size={24} className="mx-auto text-[#6b7c67] mb-2" />
-                                <p className="text-sm text-[#6b7c67]">Click or drag to upload</p>
-                                <input
-                                    type="text"
-                                    placeholder="Or paste image URL..."
-                                    className="admin-input mt-3 text-sm"
-                                    onChange={(e) => setFeaturedImage(e.target.value)}
-                                />
-                            </div>
-                        )}
+                        <ImageUpload
+                            value={featuredImage}
+                            onChange={(url) => setFeaturedImage(url as string)}
+                        />
                     </div>
 
                     {/* Categories & Tags */}
@@ -359,13 +289,13 @@ const AdminBlogEditor = () => {
                             <div>
                                 <label className="block text-sm font-medium text-[#2d3a29] mb-2">Category</label>
                                 <select
-                                    value={category}
-                                    onChange={(e) => setCategory(e.target.value)}
+                                    value={categoryId}
+                                    onChange={(e) => setCategoryId(e.target.value)}
                                     className="admin-input"
                                 >
                                     <option value="">Select category...</option>
                                     {categories.map((cat) => (
-                                        <option key={cat} value={cat}>{cat}</option>
+                                        <option key={cat.id} value={cat.id}>{cat.name}</option>
                                     ))}
                                 </select>
                             </div>
@@ -392,50 +322,6 @@ const AdminBlogEditor = () => {
                                         </span>
                                     ))}
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* SEO Settings */}
-                    <div className="admin-card p-4">
-                        <h3 className="font-semibold text-[#2d3a29] mb-4">SEO Settings</h3>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-[#2d3a29] mb-2">
-                                    Meta Title <span className="text-[#6b7c67]">({metaTitle.length}/60)</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={metaTitle}
-                                    onChange={(e) => setMetaTitle(e.target.value.slice(0, 60))}
-                                    className="admin-input"
-                                    placeholder="SEO title..."
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-[#2d3a29] mb-2">
-                                    Meta Description <span className="text-[#6b7c67]">({metaDescription.length}/160)</span>
-                                </label>
-                                <textarea
-                                    value={metaDescription}
-                                    onChange={(e) => setMetaDescription(e.target.value.slice(0, 160))}
-                                    className="admin-input"
-                                    rows={3}
-                                    placeholder="SEO description..."
-                                />
-                            </div>
-                            {/* SEO Preview */}
-                            <div className="p-3 bg-[#F1F3E0] rounded-lg">
-                                <p className="text-xs text-[#6b7c67] mb-1">Google Preview</p>
-                                <p className="text-blue-600 text-sm font-medium truncate">
-                                    {metaTitle || title || 'Post Title'}
-                                </p>
-                                <p className="text-green-700 text-xs truncate">
-                                    https://stayinubud.com/blog/{slug || 'post-url'}
-                                </p>
-                                <p className="text-gray-600 text-xs line-clamp-2">
-                                    {metaDescription || excerpt || 'Post description will appear here...'}
-                                </p>
                             </div>
                         </div>
                     </div>

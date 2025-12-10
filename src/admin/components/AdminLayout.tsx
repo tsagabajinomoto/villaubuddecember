@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Outlet, Navigate, useLocation } from 'react-router-dom';
-import { useAdminStore } from '../store/adminStore';
+import { useAuthStore } from '@/store/authStore';
 import AdminSidebar from './AdminSidebar';
 import AdminTopbar from './AdminTopbar';
 import '../admin.css';
 
 const AdminLayout = () => {
-    const { isAuthenticated } = useAdminStore();
+    const { isAuthenticated } = useAuthStore();
     const location = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
 

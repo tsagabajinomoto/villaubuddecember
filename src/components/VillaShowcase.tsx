@@ -1,9 +1,12 @@
 import { motion } from "framer-motion";
 import { useInView } from "framer-motion";
-import { useRef } from "react";
+import { useRef, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Star, Users, Bed, Bath, ArrowRight } from "lucide-react";
-import { villas } from "@/data/villas";
+import { Star, Users, Bed, Bath, ArrowRight, Loader2 } from "lucide-react";
+import { useVillaStore } from "@/store/villaStore";
+import { useBookingStore } from "@/store/bookingStore";
+import { mapDbVillaToFrontend } from "@/utils/dbMapping";
+import { Villa as FrontendVilla } from "@/data/villas";
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat("id-ID", {
@@ -14,7 +17,7 @@ const formatCurrency = (amount: number) => {
   }).format(amount);
 };
 
-const VillaCard = ({ villa, index, featured = false }: { villa: typeof villas[0]; index: number; featured?: boolean }) => {
+const VillaCard = ({ villa, index, featured = false }: { villa: FrontendVilla; index: number; featured?: boolean }) => {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
 
@@ -25,9 +28,8 @@ const VillaCard = ({ villa, index, featured = false }: { villa: typeof villas[0]
         initial={{ opacity: 0, y: 50 }}
         animate={isInView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.6, delay: index * 0.15 }}
-        className={`group relative overflow-hidden rounded-2xl bg-card shadow-soft hover:shadow-elevated transition-all duration-500 cursor-pointer ${
-          featured ? "lg:row-span-2" : ""
-        }`}
+        className={`group relative overflow-hidden rounded-2xl bg-card shadow-soft hover:shadow-elevated transition-all duration-500 cursor-pointer ${featured ? "lg:row-span-2" : ""
+          }`}
       >
         {/* Image Container */}
         <div className={`relative overflow-hidden ${featured ? "h-80 lg:h-full" : "h-64"}`}>
@@ -36,16 +38,15 @@ const VillaCard = ({ villa, index, featured = false }: { villa: typeof villas[0]
             alt={villa.name}
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
           />
-          
+
           {/* Overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity duration-300" />
-          
+
           {/* Availability Badge */}
-          <div className={`absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-semibold ${
-            villa.isAvailable 
-              ? "bg-primary text-primary-foreground" 
+          <div className={`absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-semibold ${villa.isAvailable
+              ? "bg-primary text-primary-foreground"
               : "bg-destructive text-destructive-foreground"
-          }`}>
+            }`}>
             {villa.isAvailable ? "Available" : "Booked"}
           </div>
 
@@ -58,9 +59,8 @@ const VillaCard = ({ villa, index, featured = false }: { villa: typeof villas[0]
 
           {/* Content Overlay */}
           <div className="absolute bottom-0 left-0 right-0 p-6">
-            <h3 className={`font-display font-semibold text-background mb-2 ${
-              featured ? "text-2xl lg:text-3xl" : "text-xl"
-            }`}>
+            <h3 className={`font-display font-semibold text-background mb-2 ${featured ? "text-2xl lg:text-3xl" : "text-xl"
+              }`}>
               {villa.name}
             </h3>
             <p className="text-background/80 text-sm mb-4 line-clamp-2">
@@ -107,6 +107,20 @@ const VillaShowcase = () => {
   const sectionRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, margin: "-100px" });
 
+  const { villas: dbVillas, fetchVillas, isLoading } = useVillaStore();
+  const { globalBookedDates, fetchAllBookedDates } = useBookingStore();
+
+  useEffect(() => {
+    fetchVillas();
+    fetchAllBookedDates();
+  }, [fetchVillas, fetchAllBookedDates]);
+
+  const showcaseVillas = useMemo(() => {
+    return dbVillas.slice(0, 5).map(villa => // Limit to 5 for homepage display
+      mapDbVillaToFrontend(villa, globalBookedDates[villa.id] || [])
+    );
+  }, [dbVillas, globalBookedDates]);
+
   return (
     <section id="villas" className="section-padding bg-background" ref={sectionRef}>
       <div className="container mx-auto">
@@ -130,17 +144,27 @@ const VillaShowcase = () => {
         </motion.div>
 
         {/* Bento Grid Layout */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-          {/* Featured Villa - Large */}
-          <div className="lg:col-span-2 lg:row-span-2">
-            <VillaCard villa={villas[0]} index={0} featured />
+        {isLoading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 size={32} className="animate-spin text-muted-foreground" />
           </div>
+        ) : showcaseVillas.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+            {/* Featured Villa - Large */}
+            <div className="lg:col-span-2 lg:row-span-2">
+              <VillaCard villa={showcaseVillas[0]} index={0} featured />
+            </div>
 
-          {/* Smaller Villas */}
-          {villas.slice(1).map((villa, index) => (
-            <VillaCard key={villa.id} villa={villa} index={index + 1} />
-          ))}
-        </div>
+            {/* Smaller Villas */}
+            {showcaseVillas.slice(1).map((villa, index) => (
+              <VillaCard key={villa.id} villa={villa} index={index + 1} />
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12 text-muted-foreground">
+            No villas loaded yet.
+          </div>
+        )}
 
         {/* View All Button */}
         <motion.div

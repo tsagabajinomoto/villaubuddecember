@@ -11,6 +11,7 @@ import {
     Instagram,
     Facebook,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { toast } from '@/hooks/use-toast';
@@ -60,11 +61,31 @@ const ContactPage = () => {
             toast({ title: 'Missing fields', description: 'Please fill in all required fields.', variant: 'destructive' });
             return;
         }
+
         setIsSubmitting(true);
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        setIsSubmitting(false);
-        toast({ title: 'Message sent!', description: "We'll get back to you within 24 hours." });
-        setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
+        try {
+            const { error } = await supabase
+                .from('contact_submissions')
+                .insert([formData]);
+
+            if (error) throw error;
+
+            toast({
+                title: 'Message sent!',
+                description: "We'll get back to you within 24 hours.",
+                className: "bg-[#778873] text-white border-none"
+            });
+            setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
+        } catch (error) {
+            console.error('Error sending message:', error);
+            toast({
+                title: "Error",
+                description: "Failed to send message. Please try again.",
+                variant: "destructive",
+            });
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (

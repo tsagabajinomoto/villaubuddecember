@@ -9,6 +9,8 @@ import {
     Users,
     Settings,
     X,
+    Quote,
+    Image,
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -22,6 +24,8 @@ const navItems = [
     { path: '/admin/bookings', label: 'Bookings Management', icon: CalendarCheck },
     { path: '/admin/offers', label: 'Offers Management', icon: Tag },
     { path: '/admin/blog', label: 'Blog Posts', icon: FileText },
+    { path: '/admin/testimonials', label: 'Testimonials', icon: Quote },
+    { path: '/admin/gallery', label: 'Gallery', icon: Image },
     { path: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
     { path: '/admin/users', label: 'Admin Users', icon: Users },
     { path: '/admin/settings', label: 'Settings', icon: Settings },

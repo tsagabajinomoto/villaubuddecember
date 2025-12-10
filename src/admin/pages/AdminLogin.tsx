@@ -1,40 +1,37 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { useAdminStore } from '../store/adminStore';
+import { useAuthStore } from '@/store/authStore';
 import '../admin.css';
 
 const AdminLogin = () => {
     const navigate = useNavigate();
-    const { login, isLoading, isAuthenticated } = useAdminStore();
+    const { login, isLoading, isAuthenticated, error, clearError } = useAuthStore();
 
-    const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
-    const [error, setError] = useState('');
 
     // Redirect if already authenticated
-    if (isAuthenticated) {
-        navigate('/admin/dashboard');
-        return null;
-    }
+    useEffect(() => {
+        if (isAuthenticated) {
+            navigate('/admin/dashboard');
+        }
+    }, [isAuthenticated, navigate]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError('');
+        clearError();
 
-        if (!username.trim() || !password.trim()) {
-            setError('Please enter both username and password');
+        if (!email.trim() || !password.trim()) {
             return;
         }
 
-        const result = await login(username, password, rememberMe);
+        const success = await login(email, password);
 
-        if (result.success) {
+        if (success) {
             navigate('/admin/dashboard');
-        } else {
-            setError(result.error || 'Login failed');
         }
     };
 
@@ -58,18 +55,18 @@ const AdminLogin = () => {
 
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="space-y-5">
-                    {/* Username */}
+                    {/* Email */}
                     <div>
                         <label className="block text-sm font-medium text-[#2d3a29] mb-2">
-                            Username or Email
+                            Email
                         </label>
                         <input
-                            type="text"
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
                             className="admin-input"
-                            placeholder="Enter your username"
-                            autoComplete="username"
+                            placeholder="Enter your email"
+                            autoComplete="email"
                         />
                     </div>
 
@@ -132,7 +129,7 @@ const AdminLogin = () => {
                 <div className="mt-6 p-4 bg-[#F1F3E0] rounded-lg">
                     <p className="text-xs text-[#6b7c67] text-center">
                         <strong>Demo Credentials:</strong><br />
-                        Username: <code className="bg-white px-1 rounded">admin</code><br />
+                        Email: <code className="bg-white px-1 rounded">admin@stayinubud.com</code><br />
                         Password: <code className="bg-white px-1 rounded">admin123</code>
                     </p>
                 </div>

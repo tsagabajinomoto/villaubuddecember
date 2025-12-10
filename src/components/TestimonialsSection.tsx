@@ -1,7 +1,9 @@
 import { useRef, useState, useEffect } from "react";
 import { motion, useInView } from "framer-motion";
-import { Star, ChevronLeft, ChevronRight, Quote } from "lucide-react";
-import { testimonials } from "@/data/villas";
+import { Star, ChevronLeft, ChevronRight, Quote, Loader2 } from "lucide-react";
+import { useTestimonialStore } from '@/store/testimonialStore';
+import { useVillaStore } from '@/store/villaStore';
+import { format } from 'date-fns';
 
 const TestimonialsSection = () => {
   const sectionRef = useRef(null);
@@ -9,6 +11,25 @@ const TestimonialsSection = () => {
   const isInView = useInView(sectionRef, { once: true, margin: "-100px" });
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
+
+  // Stores
+  const { testimonials: dbTestimonials, fetchTestimonials, isLoading } = useTestimonialStore();
+  const { villas } = useVillaStore(); // Likely already fetched by parent/sibling, but good to have
+
+  useEffect(() => {
+    fetchTestimonials();
+  }, [fetchTestimonials]);
+
+  const testimonials = dbTestimonials.map(t => ({
+    id: t.id,
+    name: t.guest_name,
+    country: t.guest_country || 'International',
+    avatar: t.guest_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(t.guest_name)}`,
+    rating: t.rating,
+    review: t.review || '',
+    date: t.review_date ? format(new Date(t.review_date), 'MMMM yyyy') : '',
+    villaName: villas.find(v => v.id === t.villa_id)?.name || t.villa_name || 'StayinUBUD Villa'
+  }));
 
   const checkScroll = () => {
     if (scrollRef.current) {
@@ -25,7 +46,7 @@ const TestimonialsSection = () => {
       checkScroll();
       return () => scrollElement.removeEventListener("scroll", checkScroll);
     }
-  }, []);
+  }, [testimonials]); // Re-run when data changes
 
   const scroll = (direction: "left" | "right") => {
     if (scrollRef.current) {
@@ -65,11 +86,10 @@ const TestimonialsSection = () => {
           <button
             onClick={() => scroll("left")}
             disabled={!canScrollLeft}
-            className={`absolute left-0 top-1/2 -translate-y-1/2 z-10 p-3 bg-background shadow-lg rounded-full transition-all ${
-              canScrollLeft
+            className={`absolute left-0 top-1/2 -translate-y-1/2 z-10 p-3 bg-background shadow-lg rounded-full transition-all ${canScrollLeft
                 ? "opacity-100 hover:bg-secondary"
                 : "opacity-0 pointer-events-none"
-            }`}
+              }`}
             aria-label="Scroll left"
           >
             <ChevronLeft size={24} className="text-foreground" />
@@ -78,11 +98,10 @@ const TestimonialsSection = () => {
           <button
             onClick={() => scroll("right")}
             disabled={!canScrollRight}
-            className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 p-3 bg-background shadow-lg rounded-full transition-all ${
-              canScrollRight
+            className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 p-3 bg-background shadow-lg rounded-full transition-all ${canScrollRight
                 ? "opacity-100 hover:bg-secondary"
                 : "opacity-0 pointer-events-none"
-            }`}
+              }`}
             aria-label="Scroll right"
           >
             <ChevronRight size={24} className="text-foreground" />
@@ -91,63 +110,73 @@ const TestimonialsSection = () => {
           {/* Scrollable Container */}
           <div
             ref={scrollRef}
-            className="flex gap-6 overflow-x-auto hide-scrollbar px-4 py-4 -mx-4"
+            className="flex gap-6 overflow-x-auto hide-scrollbar px-4 py-4 -mx-4 items-stretch"
           >
-            {testimonials.map((testimonial, index) => (
-              <motion.div
-                key={testimonial.id}
-                initial={{ opacity: 0, y: 30 }}
-                animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.6, delay: index * 0.1 }}
-                className="flex-shrink-0 w-[340px] sm:w-[400px]"
-              >
-                <div className="glass-card rounded-2xl p-8 h-full relative">
-                  {/* Quote Icon */}
-                  <Quote
-                    size={40}
-                    className="absolute top-6 right-6 text-primary/20"
-                  />
-
-                  {/* Rating */}
-                  <div className="flex gap-1 mb-4">
-                    {[...Array(testimonial.rating)].map((_, i) => (
-                      <Star
-                        key={i}
-                        size={16}
-                        className="text-yellow-500 fill-yellow-500"
-                      />
-                    ))}
-                  </div>
-
-                  {/* Review Text */}
-                  <p className="text-foreground/80 mb-6 line-clamp-4">
-                    "{testimonial.review}"
-                  </p>
-
-                  {/* Villa Name */}
-                  <p className="text-primary text-sm font-medium mb-6">
-                    Stayed at {testimonial.villaName}
-                  </p>
-
-                  {/* Guest Info */}
-                  <div className="flex items-center gap-4 pt-4 border-t border-border">
-                    <img
-                      src={testimonial.avatar}
-                      alt={testimonial.name}
-                      className="w-12 h-12 rounded-full object-cover"
+            {isLoading ? (
+              <div className="w-full flex justify-center py-20">
+                <Loader2 size={32} className="animate-spin text-muted-foreground" />
+              </div>
+            ) : testimonials.length > 0 ? (
+              testimonials.map((testimonial, index) => (
+                <motion.div
+                  key={testimonial.id}
+                  initial={{ opacity: 0, y: 30 }}
+                  animate={isInView ? { opacity: 1, y: 0 } : {}}
+                  transition={{ duration: 0.6, delay: index * 0.1 }}
+                  className="flex-shrink-0 w-[340px] sm:w-[400px]"
+                >
+                  <div className="glass-card rounded-2xl p-8 h-full relative flex flex-col">
+                    {/* Quote Icon */}
+                    <Quote
+                      size={40}
+                      className="absolute top-6 right-6 text-primary/20"
                     />
-                    <div>
-                      <p className="font-semibold text-foreground">
-                        {testimonial.name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {testimonial.country} • {testimonial.date}
-                      </p>
+
+                    {/* Rating */}
+                    <div className="flex gap-1 mb-4">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          size={16}
+                          className={`${i < testimonial.rating ? "text-yellow-500 fill-yellow-500" : "text-gray-300 fill-gray-300"}`}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Review Text */}
+                    <p className="text-foreground/80 mb-6 line-clamp-4 flex-grow italic">
+                      "{testimonial.review}"
+                    </p>
+
+                    {/* Villa Name */}
+                    <p className="text-primary text-sm font-medium mb-6">
+                      Stayed at {testimonial.villaName}
+                    </p>
+
+                    {/* Guest Info */}
+                    <div className="flex items-center gap-4 pt-4 border-t border-border mt-auto">
+                      <img
+                        src={testimonial.avatar}
+                        alt={testimonial.name}
+                        className="w-12 h-12 rounded-full object-cover"
+                      />
+                      <div>
+                        <p className="font-semibold text-foreground">
+                          {testimonial.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {testimonial.country} {testimonial.date && `• ${testimonial.date}`}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            ))}
+                </motion.div>
+              ))
+            ) : (
+              <div className="w-full text-center py-12 text-muted-foreground">
+                No testimonials yet.
+              </div>
+            )}
           </div>
         </div>
       </div>
